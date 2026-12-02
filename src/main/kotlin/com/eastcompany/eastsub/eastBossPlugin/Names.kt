@@ -128,6 +128,7 @@ object Names {
         const val MODEL_SCALE = "model-scale"
         const val ENTITY_SCALE = "entity-scale"
         const val DAMAGE_MULTIPLIER = "damage-multiplier"
+        const val PERCENT_DAMAGE = "percent-damage"
         const val MAX_HEALTH = "max-health"
         const val HEALTH_PER_PLAYER = "health-per-player"
         const val LIFETIME_TICKS = "lifetime-ticks"
@@ -276,6 +277,48 @@ object Names {
         const val LAST_STAND_TITLE = "extra.last-stand.title"
         const val LAST_STAND_SUBTITLE = "extra.last-stand.subtitle"
         const val LAST_STAND_BLOCKED_MESSAGE = "extra.last-stand.blocked-message"
+
+        /** アルファ（本気）: 急接近（標的がこの距離より遠いと、dash-in-chance の割合で残像を引いて一気に詰める） */
+        const val DASH_IN_DISTANCE = "extra.dash-in.distance"
+        const val DASH_IN_CHANCE = "extra.dash-in.chance"
+        const val DASH_IN_SPEED = "extra.dash-in.speed"
+        const val DASH_IN_MAX_TICKS = "extra.dash-in.max-ticks"
+        const val DASH_IN_STOP_DISTANCE = "extra.dash-in.stop-distance"
+        const val DASH_IN_COOLDOWN_TICKS = "extra.dash-in.cooldown-ticks"
+        /** アルファ: 弾いた攻撃の相手を押し返す強さ・技の合間に弾いたときに返し斬りする割合と間隔 */
+        const val DEFLECT_PUSH = "extra.deflect.push"
+        const val JAB_CHANCE = "extra.deflect.jab-chance"
+        const val JAB_COOLDOWN_TICKS = "extra.deflect.jab-cooldown-ticks"
+        /** アルファ: ジャストガードした人に開く反撃の間（tick）と、その間に通る攻撃の回数 */
+        const val COUNTER_WINDOW_TICKS = "extra.counter.window-ticks"
+        const val COUNTER_HITS = "extra.counter.hits"
+        /** アルファ: 体勢（崩し）の最大・たまる量・減り始めるまでの tick・1tick に減る量・崩れている時間・崩れている間の被ダメ倍率 */
+        const val POSTURE_MAX = "extra.posture.max"
+        const val POSTURE_PER_JUST_GUARD = "extra.posture.per-just-guard"
+        const val POSTURE_PER_COUNTER_HIT = "extra.posture.per-counter-hit"
+        const val POSTURE_PER_REFLECT = "extra.posture.per-reflect"
+        const val POSTURE_DECAY_DELAY_TICKS = "extra.posture.decay-delay-ticks"
+        const val POSTURE_DECAY_PER_TICK = "extra.posture.decay-per-tick"
+        const val POSTURE_BAR_NAME = "extra.posture.bar-name"
+        const val POSTURE_BAR_BROKEN_NAME = "extra.posture.bar-broken-name"
+        /** アルファ: 刀を弾き落とされて素手の間（被ダメの倍率・体勢のたまる倍率・この tick で必ず拾いに行く） */
+        const val UNARMED_DAMAGE_MULTIPLIER = "extra.unarmed.damage-multiplier"
+        const val UNARMED_POSTURE_MULTIPLIER = "extra.unarmed.posture-multiplier"
+        const val UNARMED_MAX_TICKS = "extra.unarmed.max-ticks"
+        /** アルファ: 学習（相手ごと・技ごとに、当たりやすさを覚えて選ぶ） */
+        const val LEARN_PRIOR = "extra.learning.prior"
+        const val LEARN_PRIOR_RATE = "extra.learning.prior-rate"
+        const val LEARN_MIN_MULTIPLIER = "extra.learning.min-multiplier"
+        const val LEARN_MAX_MULTIPLIER = "extra.learning.max-multiplier"
+        const val LEARN_SCORE_HIT = "extra.learning.score-hit"
+        const val LEARN_SCORE_GUARD = "extra.learning.score-guard"
+        const val LEARN_SCORE_EVADE = "extra.learning.score-evade"
+        const val LEARN_SCORE_JUST_GUARD = "extra.learning.score-just-guard"
+        const val READ_MIN_TRIES = "extra.learning.read-min-tries"
+        const val READ_RATE = "extra.learning.read-rate"
+        const val READ_REPEAT = "extra.learning.read-repeat"
+        /** アルファ: 投げた刀のモデル（BetterModel のモデル名） */
+        const val KATANA_MODEL = "extra.katana-model"
 
         /** 技ごとの設定セクション */
         fun skill(id: String) = "skills.$id"
@@ -534,6 +577,9 @@ object Names {
         /** 近接技: 前方の扇の中（足元）にも当てる半径・角度 */
         const val CLOSE_RADIUS = "close-radius"
         const val CLOSE_DEGREES = "close-degrees"
+        const val CLOSE_MAX_HEIGHT = "close-max-height"
+        const val ANIMATION_SPEED = "animation-speed"
+        const val AIM_LOCK_TICKS = "aim-lock-ticks"
         // ---- 髑髏騎士: 打ち上げ・溜め刺し・怨霊・雷 ----
         /** 打ち上げ: 斬り上げが当たる扇の角度 */
         const val HIT_DEGREES = "hit-degrees"
@@ -717,6 +763,42 @@ object Names {
         const val FINISHER = "finisher"
         /** 溜め: 大剣に光が集まる区間（tick。振り始めから） */
         const val CHARGE_WINDOWS = "charge-windows"
+        /** アルファ: ジャストガードできない技（赤い合図。盾を下ろさせる） */
+        const val PERILOUS = "perilous"
+        /** アルファ（本気）: 振り終えた所に残像が残り、この tick 遅れて同じ振りが扇（echo-radius・echo-degrees）に当たる */
+        const val ECHO_DELAY_TICKS = "echo-delay-ticks"
+        const val ECHO_RADIUS = "echo-radius"
+        const val ECHO_DEGREES = "echo-degrees"
+        const val ECHO_DAMAGE = "echo-damage"
+        /** アルファ: 振る前の急接近で残像を残す */
+        const val AFTERIMAGES = "afterimages"
+        /** アルファ: 連撃の部品（技ID の一覧） */
+        const val PIECES = "pieces"
+        /** アルファ: 居合（構えている時間・刀を見せる tick・打ち込まれたときの技・時間切れの技） */
+        const val HOLD_TICKS = "hold-ticks"
+        const val DRAW_TICK = "draw-tick"
+        const val COUNTER_SKILL = "counter-skill"
+        const val DRAW_SKILL = "draw-skill"
+        const val READY_ANIMATION_TICKS = "ready-animation-ticks"
+        /** アルファ: 飛ぶ斬撃（"tick:low" / "tick:high" の一覧。low は跳んで、high はしゃがんでかわす） */
+        const val RELEASES = "releases"
+        const val LOW_TOP = "low-top"
+        const val HIGH_BOTTOM = "high-bottom"
+        const val HIGH_TOP = "high-top"
+        /** アルファ: 剣投げ（跳び退く tick・速さ、戻る速さ、つかむアニメ。標的を越えて飛ぶ距離は overshoot） */
+        const val BACKSTEP_TICKS = "backstep-ticks"
+        const val BACKSTEP_SPEED = "backstep-speed"
+        const val RETURN_SPEED = "return-speed"
+        const val CATCH_ANIMATION = "catch-animation"
+        const val CATCH_TICKS = "catch-ticks"
+        /** アルファ: 刀を拾いに行く（駆けるアニメ・速さ・拾うアニメ・刀を握る tick） */
+        const val RUN_ANIMATION = "run-animation"
+        const val RUN_SPEED = "run-speed"
+        const val PICKUP_ANIMATION = "pickup-animation"
+        const val PICKUP_TICK = "pickup-tick"
+        const val PICKUP_TICKS = "pickup-ticks"
+        /** アルファ: 奥義（構えてから合図を出す tick・最後の抜き打ち） */
+        const val FLASH_TICK = "flash-tick"
     }
 
     /** messages セクション内のキー */
@@ -776,6 +858,7 @@ object Names {
         const val SHIELD_BROKEN = "shield-broken"
         const val JUST_GUARD = "just-guard"
         const val JUST_GUARD_REFLECT = "just-guard-reflect"
+        const val BOSS_UNREACHABLE = "boss-unreachable"
         const val BATTLE_FAILED = "battle-failed"
         const val BATTLE_VICTORY = "battle-victory"
         const val BATTLE_DAMAGE_HEADER = "battle-damage-header"

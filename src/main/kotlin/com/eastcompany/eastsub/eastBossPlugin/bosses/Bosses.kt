@@ -1,6 +1,7 @@
 package com.eastcompany.eastsub.eastBossPlugin.bosses
 
 import com.eastcompany.eastsub.eastBossPlugin.boss.BossRegistry
+import com.eastcompany.eastsub.eastBossPlugin.bosses.alpha.AlphaType
 import com.eastcompany.eastsub.eastBossPlugin.bosses.assassin.AssassinType
 import com.eastcompany.eastsub.eastBossPlugin.bosses.dragon.DragonType
 import com.eastcompany.eastsub.eastBossPlugin.bosses.giant.GiantType
@@ -24,5 +25,6 @@ object Bosses {
         registry.register(AssassinType)
         registry.register(GiantType)
         registry.register(KnightType)
+        registry.register(AlphaType)
     }
 }

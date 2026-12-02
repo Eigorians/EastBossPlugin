@@ -1,0 +1,665 @@
+# アルファ（本気） の設定
+# 時間はすべて tick（1秒 = 20tick）。技の tick は「技の開始から」の経過時間
+# 変更は /eb reload の後に召喚したボスから反映される
+#
+# チュートリアルで戦い方を教えたアルファが、白い羽織に刀を持ち、一言も喋らずに立ちはだかる。
+# 隙が一切ない: ふつうの攻撃は全部刀で弾かれる（飛び道具・燃焼も効かない）。
+# ボスの攻撃をジャストガードした本人にだけ「反撃の間」が開き、少しの間だけ攻撃が通る。
+# ジャストガードを重ねると体勢（崩し）がたまり、満タンで崩れて膝をつく（全員の攻撃が通る大きな隙）。
+# 振る直前に必ず刃が光って音が鳴る。白はジャストガードできる、赤はできない（避ける）。
+# 相手ごとに、どの技が通ったかを覚えて、通りやすい技ほど出す（学習）。
+
+# ===== 基本 =====
+name: "<gradient:#ffd6e6:#9fd8f4><bold>アルファ</bold></gradient>"
+model: alpha
+# プレイヤーと同じ大きさ
+model-scale: 1.0
+entity-scale: 1.0
+# 攻撃が通るのは反撃の間・崩れ・素手の間だけなので、HP は少なめ
+max-health: 2400
+# ダメージは「相手の最大体力の %」で、防具・エンチャント・耐性を無視して通る（percent-damage。盾・ジャストガード・衝撃吸収は効く）
+# 技の damage × damage-multiplier が % になる。3 で斬り1発（3.2）が約 10%＝1ハート、重い技（6.5）が約 20%＝2ハート
+percent-damage: true
+damage-multiplier: 3
+health-per-player: 0.2
+# 技と技の間（この間は小刻みなステップで動く。攻撃は弾くので殴りどきではない）
+skill-gap-ticks: 6
+lifetime-ticks: 12000
+
+# ===== 標的 =====
+target:
+  search-range: 24
+  max-height: 6
+
+# ===== ボスバー =====
+bossbar:
+  color: PINK
+  overlay: NOTCHED_10
+  range: 56
+
+# ===== 死亡 =====
+death:
+  animation: death
+  # 刀を地に突き立て、それにすがって膝をつく（3秒）
+  ticks: 64
+
+# ===== 盾 =====
+shield:
+  # percent-damage なので、ためる量も体力の量（満タン 20）。斬り（約 1.9）を 4〜5 回防ぐと壊れる
+  break-damage: 8.6
+  disable-ticks: 100
+  skill-multipliers:
+    wave_low: 0.5
+    wave_high: 0.5
+    wave_double: 0.5
+    throw: 0.5
+
+# ===== 耐性 =====
+immunity:
+  # 飛び道具は当たるが、弾かれて効かない（反撃の間は近接だけ）
+  projectile: false
+  potion: true
+  vertical-knockback: true
+
+# ===== アルファ固有 =====
+extra:
+  # この HP の割合以下で本気（赤い目に。連撃が長くなり、振りの後に一拍遅れた残像の斬り・飛ぶ斬撃の二連）
+  rage-health-ratio: 0.5
+  # この HP の割合以下で奥義（いちばん癖を読んだ相手に、その人に一番通った技を続け、最後に居合の一閃）
+  final-health-ratio: 0.2
+  # 投げた刀のモデル
+  katana-model: alpha_katana
+
+  # ---- 技の合間の小刻みなステップ ----
+  step-distance-min: 1.0
+  step-distance-max: 1.7
+  step-ticks: 2
+  step-pause-min: 2
+  step-pause-max: 6
+  preferred-distance: 3.2
+  close-in-distance: 5.5
+  back-off-distance: 1.8
+  home-radius: 14
+
+  # ---- 急接近: 標的がこの距離より遠いと、chance の割合で残像を引いて一気に詰める ----
+  dash-in:
+    distance: 7.5
+    chance: 0.5
+    # 1tick に進むブロックと、最大の tick。stop-distance まで近づいたら止まる
+    speed: 1.3
+    max-ticks: 10
+    stop-distance: 2.8
+    cooldown-ticks: 50
+
+  # ---- 弾く ----
+  deflect:
+    # 弾いた近接攻撃の相手を押し返す強さ
+    push: 0.35
+    # 効かない近接攻撃を弾いたとき、刀で受けた構えからジャブ（skills.guard_jab）を返す割合と、次にできるまでの tick
+    # 技の合間ならすぐ、技の途中ならその技の直後に間を空けずに出す
+    jab-chance: 1.0
+    jab-cooldown-ticks: 16
+
+  # ---- 反撃の間: ボスの攻撃をジャストガードした本人にだけ開く ----
+  counter:
+    window-ticks: 30
+    # その間に通る近接攻撃の回数
+    hits: 2
+
+  # ---- 体勢（崩し）: 満タンで崩れる（skills.broken） ----
+  posture:
+    max: 100
+    per-just-guard: 12
+    per-counter-hit: 4
+    # 投げた刀をジャストガードで弾いたとき
+    per-reflect: 30
+    # 最後にたまってからこの tick がたつと、1tick に decay-per-tick ずつ減る
+    decay-delay-ticks: 80
+    decay-per-tick: 0.4
+    bar-name: "<white>体勢"
+    bar-broken-name: "<red><bold>崩れた"
+
+  # ---- 素手（投げた刀をジャストガードで弾くと、地面に刺さって素手になる） ----
+  unarmed:
+    # 素手の間は、近接攻撃がこの倍率で通る
+    damage-multiplier: 0.5
+    # 素手の間は、ジャストガードの体勢のたまりがこの倍
+    posture-multiplier: 2.0
+    # この tick 素手でいたら、必ず刀を拾いに行く
+    max-ticks: 200
+
+  # ---- 学習: 相手ごと・技ごとに、どれだけ通ったかを覚えて選ぶ ----
+  learning:
+    # 初めの見込み（prior 回ぶん、通りやすさ prior-rate で試したことにする）
+    prior: 2.0
+    prior-rate: 0.4
+    # 選ぶ重みの倍率（通りやすさ 0 → min、1 → max）
+    min-multiplier: 0.35
+    max-multiplier: 2.6
+    # 結果の点（当たる・ふつうのガード・何も起きない＝かわされた・ジャストガード）
+    score-hit: 1.0
+    score-guard: 0.5
+    score-evade: 0.25
+    score-just-guard: 0.0
+    # 見抜き: この回数以上試して、通りやすさが read-rate 以上になった技を初めて見つけたら、
+    # 目から流れる赤い光と低い金属音。その技をその相手に read-repeat 回続けて出す
+    read-min-tries: 3
+    read-rate: 0.6
+    read-repeat: 2
+
+# ===== 技 =====
+# 一振りの技（BoneStrikeSkill のキーに加えて）:
+#   cue-lead-ticks … 判定が始まるこの tick 前に刃が光って音が鳴る（合図）
+#   perilous       … true でジャストガードもガードも効かない（赤い合図。避けるしかない）
+#   echo-*         … 本気のとき、振り始めた所に残像が残り、echo-delay-ticks 遅れて扇（echo-radius・echo-degrees）に当たる
+#   afterimages    … 振る前の急接近（approach-*）で残像を残す
+skills:
+  # 登場（召喚直後に1回）: 刀を納めて静かに立ち、顔を上げ、柄に手をかけて draw-tick でゆっくり抜き、ひと振りして構える
+  spawn_intro:
+    weight: 0
+    animation: spawn
+    end-ticks: 50
+    draw-tick: 30
+
+  # 本気（HP が rage-health-ratio を下回った後）: 刀を下げ、左手で目を覆い、change-tick で振り払うと目が赤くなる。周りを吹き飛ばす
+  rage_shift:
+    weight: 0
+    animation: rage_shift
+    end-ticks: 48
+    change-tick: 21
+    impact-radius: 5
+    knockback: 1.1
+
+  # 血振り（プレイヤーを倒した一撃の後）
+  chiburi:
+    weight: 0
+    animation: chiburi
+    end-ticks: 24
+
+  # 崩れ（体勢が満タン）: よろめいて膝をつき、肩で息をする → 立ち直る。この間は全員の攻撃が通る
+  broken:
+    start-animation: broken_start
+    start-ticks: 10
+    loop-animation: broken
+    duration-ticks: 80
+    recover-animation: recover
+    recover-ticks: 12
+    taken-damage-multiplier: 1.3
+
+  # ---- 連撃: 部品（下の6つ）を、今の標的に通りやすいものほど選んで、間を空けずにつなぐ ----
+  # 部品の end-ticks は振り抜いた所（アニメの長さより短い）。構えに戻らず、振り抜いた姿勢から次の一振りへ流れる
+  # （最後の一振りは、アニメの残りで構えへ戻る）
+  combo:
+    weight: 6
+    chain-min: 2
+    chain-max: 4
+  combo_rage:
+    weight: 7
+    chain-min: 3
+    chain-max: 5
+
+  # 連撃の部品: 袈裟斬り（右上から左下へ）
+  slash_a:
+    weight: 3
+    animation: slash_a
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 3.6
+    hit-windows: ["6-8"]
+    end-ticks: 10
+    damage: 3.2
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.5
+    close-degrees: 160
+    lunge-windows: ["4-7"]
+    lunge-speed: 0.28
+    lunge-stop-distance: 1.6
+    cue-lead-ticks: 5
+    knockback: 0.3
+    echo-delay-ticks: 8
+    echo-radius: 3.2
+    echo-degrees: 140
+    echo-damage: 2.6
+  # 逆袈裟（左下から右上へ）
+  slash_b:
+    weight: 3
+    animation: slash_b
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 3.6
+    hit-windows: ["6-8"]
+    end-ticks: 10
+    damage: 3.2
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.5
+    close-degrees: 160
+    lunge-windows: ["4-7"]
+    lunge-speed: 0.28
+    lunge-stop-distance: 1.6
+    cue-lead-ticks: 5
+    knockback: 0.3
+    echo-delay-ticks: 8
+    echo-radius: 3.2
+    echo-degrees: 140
+    echo-damage: 2.6
+  # 横薙ぎ
+  sweep:
+    weight: 3
+    animation: sweep
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 3.8
+    hit-windows: ["7-9"]
+    end-ticks: 11
+    damage: 3.4
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.6
+    close-degrees: 180
+    lunge-windows: ["3-7"]
+    lunge-speed: 0.3
+    lunge-stop-distance: 1.6
+    cue-lead-ticks: 5
+    knockback: 0.35
+    echo-delay-ticks: 9
+    echo-radius: 3.4
+    echo-degrees: 170
+    echo-damage: 2.6
+  # 突き（半身で深く踏み込む）
+  thrust:
+    weight: 2
+    animation: thrust
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 4.2
+    hit-windows: ["8-10"]
+    end-ticks: 11
+    damage: 3.6
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.4
+    close-radius: 1.2
+    close-degrees: 70
+    lunge-windows: ["6-10"]
+    lunge-speed: 0.42
+    lunge-stop-distance: 1.2
+    cue-lead-ticks: 5
+    knockback: 0.45
+    echo-delay-ticks: 9
+    echo-radius: 3.6
+    echo-degrees: 50
+    echo-damage: 2.6
+  # 斬り上げ
+  rising:
+    weight: 2
+    animation: rising
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 3.4
+    hit-windows: ["6-8"]
+    end-ticks: 10
+    damage: 3.2
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.5
+    close-degrees: 150
+    lunge-windows: ["3-6"]
+    lunge-speed: 0.26
+    lunge-stop-distance: 1.6
+    cue-lead-ticks: 5
+    knockback: 0.25
+    echo-delay-ticks: 8
+    echo-radius: 3.0
+    echo-degrees: 130
+    echo-damage: 2.6
+  # 偽りの振り: 頭上に振りかぶって止まり、刃先が震え、一拍ずらして振り下ろす（早く構えると外れる。合図は本当の振りの前）
+  feint:
+    weight: 2
+    animation: feint
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 3.6
+    hit-windows: ["18-20"]
+    end-ticks: 21
+    damage: 4.0
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.5
+    close-degrees: 120
+    lunge-windows: ["16-19"]
+    lunge-speed: 0.3
+    lunge-stop-distance: 1.4
+    cue-lead-ticks: 5
+    knockback: 0.4
+
+  # ---- 急接近の突き: 残像を引いて一気に詰め、そのまま突く ----
+  flash_thrust:
+    weight: 3
+    animation: thrust
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 12
+    approach-speed: 1.2
+    approach-distance: 2.6
+    approach-max-ticks: 12
+    approach-animation: dash
+    afterimages: true
+    hit-windows: ["8-10"]
+    end-ticks: 16
+    damage: 3.8
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.4
+    close-radius: 1.2
+    close-degrees: 70
+    lunge-windows: ["6-10"]
+    lunge-speed: 0.42
+    lunge-stop-distance: 1.2
+    cue-lead-ticks: 5
+    knockback: 0.5
+
+  # ---- 柄打ち → 袈裟斬り: 柄頭で突いて盾を下ろさせ（赤。避ける）、すぐに本命の袈裟斬り（白。ジャストガード） ----
+  pommel_combo:
+    weight: 2
+  pommel:
+    animation: pommel
+    range: 3.2
+    # 赤い技は合図を見てから避けられるよう、溜めを長めに（合図から当たるまで 8tick）
+    hit-windows: ["10-11"]
+    end-ticks: 14
+    damage: 2.0
+    bones: [forearm_r]
+    shape: BOX
+    close-radius: 2.0
+    close-degrees: 100
+    lunge-windows: ["6-10"]
+    lunge-speed: 0.3
+    lunge-stop-distance: 1.2
+    perilous: true
+    cue-lead-ticks: 8
+    knockback: 0.6
+  pommel_follow:
+    animation: slash_a
+    # 少しゆっくり振る（判定などの tick は速さ 1 のときの値のまま書く。読み込むときに合わせる）
+    animation-speed: 0.85
+    range: 4.0
+    hit-windows: ["6-8"]
+    end-ticks: 10
+    damage: 3.2
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.5
+    close-degrees: 160
+    cue-lead-ticks: 4
+    knockback: 0.3
+
+  # ---- 赤の突き: 深く沈んでじっくり溜め、飛び込むように突く（ジャストガードできない。横へ避ける） ----
+  # 当たる aim-lock-ticks 前に向きが固まり、そこからはまっすぐ前へ突っ込む（固まった後に横へ動けばかわせる）
+  thrust_red:
+    weight: 2
+    animation: thrust_red
+    range: 6
+    hit-windows: ["21-24"]
+    end-ticks: 32
+    damage: 6.5
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.45
+    close-radius: 1.4
+    close-degrees: 60
+    lunge-windows: ["20-24"]
+    lunge-speed: 0.75
+    lunge-stop-distance: 0.8
+    perilous: true
+    cue-lead-ticks: 18
+    aim-lock-ticks: 10
+    knockback: 0.9
+
+  # ---- 赤の足払い: 地に伏せるほど低く沈み、地面すれすれを一回転して薙ぐ（ジャストガードできない。跳んでかわす） ----
+  sweep_red:
+    weight: 2
+    animation: sweep_red
+    range: 4.5
+    hit-windows: ["16-19"]
+    end-ticks: 26
+    damage: 6.0
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.6
+    # 一回転の間、まわり一周（close-radius）の地面にいる相手に当たる。足元から close-max-height より上（跳んでいる）なら当たらない
+    close-radius: 3.6
+    close-degrees: 360
+    close-max-height: 0.6
+    # 伏せたまま相手へにじり寄る
+    lunge-windows: ["4-14"]
+    lunge-speed: 0.2
+    lunge-stop-distance: 1.6
+    perilous: true
+    cue-lead-ticks: 12
+    knockback: 0.6
+
+  # ---- 居合: 刀を納めて低く構える。構えに打ち込むと返し斬り（赤）、誰も打ち込まなければ抜き打ち（白） ----
+  iai:
+    weight: 2
+    range: 6
+    ready-animation: iai_ready
+    ready-animation-ticks: 12
+    # 刀を鞘に納める tick
+    hide-tick: 6
+    loop-animation: iai_hold
+    hold-ticks: 40
+  # 返し斬り: 構えに打ち込んだ相手へ、抜きざまに斬り返す（draw-tick で刀を見せる）
+  iai_counter:
+    animation: iai_counter
+    range: 6
+    hit-windows: ["2-4"]
+    end-ticks: 12
+    damage: 6.5
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.5
+    close-radius: 2.5
+    close-degrees: 160
+    lunge-windows: ["1-4"]
+    lunge-speed: 0.5
+    lunge-stop-distance: 1.2
+    perilous: true
+    cue-lead-ticks: 2
+    draw-tick: 1
+    knockback: 0.8
+  # 抜き打ち: 大きく踏み込んで薙ぐ
+  iai_draw:
+    animation: iai_draw
+    range: 8
+    hit-windows: ["8-10"]
+    end-ticks: 18
+    damage: 5.0
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.5
+    close-radius: 2.0
+    close-degrees: 170
+    lunge-windows: ["7-10"]
+    lunge-speed: 0.6
+    lunge-stop-distance: 1.2
+    cue-lead-ticks: 5
+    draw-tick: 7
+    knockback: 0.6
+
+  # ---- 飛ぶ斬撃: 水平に薙いで三日月の斬撃を飛ばす。low = 地面すれすれ（跳ぶ）/ high = 頭の高さ（しゃがむ） ----
+  wave_low:
+    weight: 2
+    animation: wave_low
+    min-range: 4
+    range: 16
+    end-ticks: 18
+    releases: ["9:low"]
+    cue-lead-ticks: 5
+    speed: 0.9
+    max-range: 20
+    # 斬撃の幅の半分（ブロック）
+    hit-width: 1.8
+    low-top: 0.9
+    damage: 3.5
+  wave_high:
+    weight: 2
+    animation: wave_high
+    min-range: 4
+    range: 16
+    end-ticks: 18
+    releases: ["9:high"]
+    cue-lead-ticks: 5
+    speed: 0.9
+    max-range: 20
+    hit-width: 1.8
+    # しゃがんだ背の高さ（1.5）より上を通る
+    high-bottom: 1.55
+    high-top: 2.4
+    damage: 3.5
+  # 本気: 低い斬撃 → 高い斬撃の二連
+  wave_double:
+    weight: 3
+    animation: wave_double
+    min-range: 3
+    range: 16
+    end-ticks: 30
+    releases: ["9:low", "21:high"]
+    cue-lead-ticks: 5
+    speed: 0.95
+    max-range: 20
+    hit-width: 1.8
+    low-top: 0.9
+    high-bottom: 1.55
+    high-top: 2.4
+    damage: 3.5
+
+  # ---- 剣投げ: 跳び退いて刀を横手で投げ、ブーメランのように戻す。行きか帰りでジャストガードすると弾け、刀は地面に刺さる ----
+  throw:
+    weight: 2
+    min-range: 4
+    range: 16
+    animation: backstep_throw
+    backstep-ticks: 6
+    backstep-speed: 0.55
+    # 投げる tick
+    release-ticks: 8
+    cue-lead-ticks: 5
+    wait-animation: unarmed
+    catch-animation: catch
+    catch-ticks: 10
+    speed: 0.9
+    return-speed: 1.0
+    max-distance: 16
+    # 標的をこのブロック数だけ越えてから戻る
+    overshoot: 4
+    hit-radius: 1.1
+    # 刀がこの距離まで来たときにジャストガードすると弾ける
+    reflect-radius: 1.8
+    damage: 3.4
+
+  # ---- 素手の技（刀を弾き落とされている間だけ） ----
+  # 前蹴り
+  kick:
+    weight: 3
+    animation: kick
+    range: 3.0
+    hit-windows: ["6-8"]
+    end-ticks: 14
+    damage: 2.6
+    bones: [leg_r, shin_r]
+    shape: BOX
+    close-radius: 1.6
+    close-degrees: 120
+    cue-lead-ticks: 5
+    knockback: 0.7
+  # 掌底（突き飛ばす）
+  palm:
+    weight: 3
+    animation: palm
+    range: 3.2
+    hit-windows: ["7-9"]
+    end-ticks: 16
+    damage: 2.6
+    bones: [forearm_l]
+    shape: BOX
+    close-radius: 1.8
+    close-degrees: 110
+    lunge-windows: ["4-8"]
+    lunge-speed: 0.3
+    lunge-stop-distance: 1.0
+    cue-lead-ticks: 5
+    knockback: 1.2
+  # 刺さった刀を拾いに行く（素手の間が長いほど選ばれやすい）
+  retrieve:
+    run-animation: run
+    run-speed: 0.55
+    max-ticks: 50
+    pickup-animation: pickup
+    # 刀を握る tick
+    pickup-tick: 6
+    pickup-ticks: 16
+
+  # ---- 弾いた後のジャブ（効かない近接攻撃を弾いたとき。extra.deflect.jab-chance） ----
+  # 刀を立てて受けた構えのまま、左の拳を顔の高さへ一直線。溜めがほぼ無く、相手へ踏み込みながら打つので走っても逃げ切れない
+  # （ジャストガード・ガードは効く。殴った直後に盾を構え直せば防げる）
+  guard_jab:
+    animation: guard_jab
+    range: 6
+    hit-windows: ["5-8"]
+    end-ticks: 15
+    damage: 2.2
+    bones: [forearm_l]
+    shape: BOX
+    # 目の前なら当たり判定の箱から外れていても当てる（足元・横に回り込んでも当たる）
+    close-radius: 2.4
+    close-degrees: 200
+    # 受けた瞬間から打つまで相手へ詰め寄る（最大 6tick × 0.7 ≒ 4 ブロック）
+    lunge-windows: ["1-6"]
+    lunge-speed: 0.7
+    lunge-stop-distance: 0.9
+    cue-lead-ticks: 2
+    knockback: 0.6
+
+  # ---- 奥義（HP が final-health-ratio を下回った瞬間に1回。その後もまれに） ----
+  # 刀を顔の前に立て（flash-tick に刃が光り、狙った人にだけ鐘の音）→ その人に一番通った技を count 回 → 刀を納めて居合の一閃
+  ougi:
+    weight: 1
+    range: 14
+    animation: ougi_ready
+    end-ticks: 24
+    flash-tick: 18
+    count: 3
+    ready-animation: iai_ready
+    ready-animation-ticks: 12
+    hide-tick: 6
+  # 奥義の最後の一閃（急接近してから抜き打つ）
+  ougi_draw:
+    animation: iai_draw
+    range: 14
+    approach-speed: 1.1
+    approach-distance: 3.0
+    approach-max-ticks: 14
+    approach-animation: dash
+    afterimages: true
+    hit-windows: ["8-10"]
+    end-ticks: 18
+    damage: 6.0
+    bones: [blade]
+    shape: BLADE
+    min-blade-radius: 0.5
+    close-radius: 2.2
+    close-degrees: 170
+    lunge-windows: ["7-10"]
+    lunge-speed: 0.7
+    lunge-stop-distance: 1.0
+    cue-lead-ticks: 5
+    draw-tick: 7
+    knockback: 0.7

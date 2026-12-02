@@ -26,6 +26,11 @@ data class BossSettings(
      * 技の数値はそのままに、想定する装備の強さに合わせて難しさをまとめて調整する
      */
     val damageMultiplier: Double,
+    /**
+     * true なら、ボスの攻撃（技の damage × damage-multiplier）を「相手の最大体力の %」として与え、
+     * 防具・エンチャント（ダメージ軽減など）・耐性のポーションを無視する（盾・ジャストガード・衝撃吸収は効く）
+     */
+    val percentDamage: Boolean,
     /** 召喚から消えるまでの tick。0 以下で無制限 */
     val lifetimeTicks: Int,
     /** 技が終わってから次の技を出すまで、何もしない時間（tick）。決められた技（queueSkill）は待たない */
@@ -80,6 +85,7 @@ data class BossSettings(
             maxHealth = file.double(Names.BossConfig.MAX_HEALTH, 100.0).coerceAtLeast(1.0),
             healthPerExtraPlayer = file.double(Names.BossConfig.HEALTH_PER_PLAYER, 0.2).coerceAtLeast(0.0),
             damageMultiplier = file.double(Names.BossConfig.DAMAGE_MULTIPLIER, 1.0).coerceAtLeast(0.0),
+            percentDamage = file.boolean(Names.BossConfig.PERCENT_DAMAGE, false),
             lifetimeTicks = file.int(Names.BossConfig.LIFETIME_TICKS, 0),
             skillGapTicks = file.int(Names.BossConfig.SKILL_GAP_TICKS, 0).coerceAtLeast(0),
             searchRange = file.double(Names.BossConfig.TARGET_SEARCH_RANGE, 12.0),

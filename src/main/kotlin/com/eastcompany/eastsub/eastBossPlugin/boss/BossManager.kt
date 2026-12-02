@@ -83,6 +83,9 @@ class BossManager(val plugin: EastBossPlugin) {
             mob.persistentDataContainer.set(Names.Key.BOSS, PersistentDataType.STRING, type.id)
         }
 
+        // 召喚地点がブロックで埋められていたら、近くの空いている所へワープして出てくる
+        Unbury.escape(mob)
+
         // ハスクの素の殴り攻撃（と空腹）は無し。追って歩くだけにする（攻撃は全部ボスの技）
         if (mob is Zombie) ChaseGoal.replaceMelee(mob)
 

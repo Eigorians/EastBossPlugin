@@ -11,6 +11,7 @@ import com.eastcompany.eastsub.eastBossPlugin.config.ConfigFile
 import com.eastcompany.eastsub.eastBossPlugin.config.ConfigSection
 import com.eastcompany.eastsub.eastBossPlugin.skill.BossSkill
 import com.eastcompany.eastsub.eastBossPlugin.skill.SkillSelector
+import com.eastcompany.eastsub.eastBossPlugin.skill.util.TargetFinder
 import com.eastcompany.eastsub.eastBossPlugin.status.StatusManager
 import kr.toxicity.model.api.animation.AnimationIterator
 import kr.toxicity.model.api.animation.AnimationModifier
@@ -113,6 +114,13 @@ abstract class Boss(spawn: BossSpawn) {
     /** 寿命に数える tick（[isPaused] の間は進まない） */
     private var livedTicks = 0
 
+    /**
+     * 狙える相手（[TargetFinder.isTargetable]・searchRange 以内）がいるか。[TARGET_CHECK_INTERVAL] tick ごとに調べ直す。
+     * いない間は、遠く・高い所・ブロックの陰からの攻撃が効かない（BossListener.onUnreachableDamage）
+     */
+    var hasTarget = true
+        private set
+
     /** 死亡演出中（または消滅処理中）か */
     var isDying = false
         private set
@@ -157,6 +165,12 @@ abstract class Boss(spawn: BossSpawn) {
 
     /** 召喚直後に1回呼ばれる */
     open fun onSpawn() {}
+
+    /**
+     * 次に出す技を選ぶ（技の合間に、決まった技が無いとき）。null なら今は何もしない。
+     * デフォルトは canStart を満たす技から weight に比例して選ぶ。相手の癖を覚えて選び方を変えるボスなどが override する
+     */
+    protected open fun pickSkill(skills: List<BossSkill>): BossSkill? = SkillSelector.pick(this, skills)
 
     /** 毎tick、技の実行より前に呼ばれる */
     protected open fun onTick() {}
@@ -305,11 +319,22 @@ abstract class Boss(spawn: BossSpawn) {
         if (usesEntityAi) entity.setAI(true)
     }
 
+    /**
+     * 1回だけ流すアニメへ、今の姿勢から何 tick かけて移るか（BetterModel の start。アニメの最初のキーはその分だけ遅れて来る）。
+     * 技どうしをなめらかにつなぎたいボスが override する（アニメの頭を同じだけ削っておくと、刃の当たる瞬間はずれない）
+     */
+    protected open fun blendInTicks(animation: String): Int = 1
+
+    /** 1回だけ流すアニメが終わってから、何 tick かけて元の姿勢（繰り返しのアニメ）へ戻るか（BetterModel の end） */
+    protected open fun blendOutTicks(animation: String): Int = 0
+
     /** アニメーションを1回だけ再生する（speed で再生の速さ。1 が元の速さ） */
     fun playOnce(animation: String, speed: Float = 1f) {
         if (animation.isEmpty()) return
-        val modifier = if (speed == 1f) AnimationModifier.DEFAULT_WITH_PLAY_ONCE
-        else AnimationModifier.builder().type(AnimationIterator.Type.PLAY_ONCE).speed(speed).build()
+        val start = blendInTicks(animation).coerceAtLeast(1)
+        val end = blendOutTicks(animation).coerceAtLeast(0)
+        val modifier = if (speed == 1f && start == 1 && end == 0) AnimationModifier.DEFAULT_WITH_PLAY_ONCE
+        else AnimationModifier.builder().type(AnimationIterator.Type.PLAY_ONCE).speed(speed).start(start).end(end).build()
         tracker.animate(animation, modifier)
     }
 
@@ -355,6 +380,9 @@ abstract class Boss(spawn: BossSpawn) {
             return
         }
         minions.tick()
+        if (age % TARGET_CHECK_INTERVAL == 0) refreshTarget()
+        // 技の合間にブロックに埋まっていたら、近くの空いている所へワープする（技の最中の動きは技に任せる）
+        if (age % UNBURY_CHECK_INTERVAL == 0 && current == null && !isIntangible) Unbury.escape(entity)
         updatePhase()
         bar.update(age)
         onTick()
@@ -399,6 +427,19 @@ abstract class Boss(spawn: BossSpawn) {
 
     // ===== 内部処理 =====
 
+    /**
+     * 狙える相手を探し直す。
+     * バニラの AI は見えている相手しか標的にしない（ブロックで囲って隠れると標的が外れ、追ってこなくなる）ので、
+     * AI で歩くボスは、標的が外れたら見えていなくても一番近い相手を標的にし直す
+     */
+    private fun refreshTarget() {
+        val nearest = TargetFinder.findNearest(this, settings.searchRange, verticalRange = maxOf(settings.searchRange, targetMaxHeight))
+        hasTarget = nearest != null
+        if (!usesEntityAi || nearest == null) return
+        val current = entity.target
+        if (current == null || !TargetFinder.isTargetable(this, current)) entity.target = nearest
+    }
+
     private fun updatePhase() {
         val ratio = healthRatio()
         // 条件を満たす一番後ろのフェーズ（ただし戻らない）
@@ -436,7 +477,7 @@ abstract class Boss(spawn: BossSpawn) {
         // 空中にいる間は技を出さない（着地してから）。決められた技は別
         if (forced == null && !canStartSkillInAir && !entity.isOnGround && !entity.isInWater) return
 
-        val next = forced ?: SkillSelector.pick(this, currentPhase.skills) ?: return
+        val next = forced ?: pickSkill(currentPhase.skills) ?: return
         current = next
         skillTick = 0
         plugin.debug("${type.id}: 技 ${next.id} を開始")
@@ -447,5 +488,12 @@ abstract class Boss(spawn: BossSpawn) {
         current?.stop(this)
         current = null
         queued = null
+    }
+
+    private companion object {
+        /** 狙える相手を探し直す間隔（tick） */
+        const val TARGET_CHECK_INTERVAL = 5
+        /** ブロックに埋まっていないか調べる間隔（tick） */
+        const val UNBURY_CHECK_INTERVAL = 20
     }
 }

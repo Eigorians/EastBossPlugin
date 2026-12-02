@@ -38,11 +38,15 @@ import kotlin.math.max
  * retreatWindows（tick の区間）の間は、1tick に retreatSpeed ずつ後ろへ下がる（振りかぶりながら間合いを取り、踏み込みで詰めるなど）。
  *
  * @param onHit 当てた相手ごとに呼ばれる（ダメージを与えた後）
+ * @param pickTarget 標的の選び方（range 以内から。デフォルトは一番近い相手。決まった相手を狙う技など）
  */
 class BoneStrikeSkill(
     override val id: String,
     private val settings: Settings,
     override val sounds: List<SoundCue> = emptyList(),
+    /** 標的の選び方（決まった相手を狙うボスが差し替える） */
+    private val pickTarget: (Boss, Double) -> LivingEntity? = { boss, range -> TargetFinder.findNearest(boss, range) },
+    // 当たったときの処理は最後の引数（呼び出し側で末尾のラムダとして渡す）
     private val onHit: (Boss, LivingEntity) -> Unit = { _, _ -> },
 ) : BossSkill {
 
@@ -89,14 +93,25 @@ class BoneStrikeSkill(
         /** 判定区間の間、前方のこの半径（ブロック）・角度の扇の中にも当たる（0 で無し。刃が通らない足元を埋める） */
         val closeRadius: Double = 0.0,
         val closeDegrees: Double = 160.0,
+        /** 扇の当たり判定の高さの上限（ボスの足元から。これより上＝跳んでいる相手には扇では当たらない。足払いなど） */
+        val closeMaxHeight: Double = 3.0,
+        /** アニメの再生速度（1 より小さいとゆっくり）。判定・踏み込み・下がる区間と end-ticks は、yml の値（速さ 1 のときの tick）をこの速さに合わせて読み替える */
+        val animationSpeed: Float = 1f,
+        /** 最初の判定のこの tick 前に向きを固める（それまでは標的の方を向き続ける。横へかわせる技にする） */
+        val aimLockTicks: Int = 0,
     ) {
         companion object {
-            fun load(section: ConfigSection): Settings = Settings(
+            fun load(section: ConfigSection): Settings {
+                val speed = section.double(Names.SkillConfig.ANIMATION_SPEED, 1.0).coerceIn(0.1, 10.0)
+                // 速さ 1 のときの tick を、この速さで再生したときの tick へ
+                fun at(tick: Int): Int = Math.round(tick / speed).toInt()
+                fun ranges(key: String) = section.intRanges(key).map { at(it.first)..at(it.last) }
+                return Settings(
                 weight = section.int(Names.SkillConfig.WEIGHT, 1),
                 animation = section.string(Names.SkillConfig.ANIMATION),
                 range = section.double(Names.SkillConfig.RANGE, 4.0),
-                hitWindows = section.intRanges(Names.SkillConfig.HIT_WINDOWS),
-                endTicks = section.int(Names.SkillConfig.END_TICKS, 40),
+                hitWindows = ranges(Names.SkillConfig.HIT_WINDOWS),
+                endTicks = at(section.int(Names.SkillConfig.END_TICKS, 40)),
                 damage = section.double(Names.SkillConfig.DAMAGE, 5.0),
                 bones = section.stringList(Names.SkillConfig.BONES),
                 shape = section.enum(Names.SkillConfig.SHAPE, Shape.BOX),
@@ -105,14 +120,18 @@ class BoneStrikeSkill(
                 approachDistance = section.double(Names.SkillConfig.APPROACH_DISTANCE, 3.0),
                 approachMaxTicks = section.int(Names.SkillConfig.APPROACH_MAX_TICKS, 30),
                 approachAnimation = section.string(Names.SkillConfig.APPROACH_ANIMATION),
-                lungeWindows = section.intRanges(Names.SkillConfig.LUNGE_WINDOWS),
+                lungeWindows = ranges(Names.SkillConfig.LUNGE_WINDOWS),
                 lungeSpeed = section.double(Names.SkillConfig.LUNGE_SPEED, 0.3).coerceAtLeast(0.0),
                 lungeStopDistance = section.double(Names.SkillConfig.LUNGE_STOP_DISTANCE, 1.4),
-                retreatWindows = section.intRanges(Names.SkillConfig.RETREAT_WINDOWS),
+                retreatWindows = ranges(Names.SkillConfig.RETREAT_WINDOWS),
                 retreatSpeed = section.double(Names.SkillConfig.RETREAT_SPEED, 0.2).coerceAtLeast(0.0),
                 closeRadius = section.double(Names.SkillConfig.CLOSE_RADIUS, 0.0),
                 closeDegrees = section.double(Names.SkillConfig.CLOSE_DEGREES, 160.0),
-            )
+                closeMaxHeight = section.double(Names.SkillConfig.CLOSE_MAX_HEIGHT, 3.0),
+                animationSpeed = speed.toFloat(),
+                aimLockTicks = section.int(Names.SkillConfig.AIM_LOCK_TICKS, 0).coerceAtLeast(0),
+                )
+            }
         }
     }
 
@@ -139,13 +158,13 @@ class BoneStrikeSkill(
     private val firstHitTick: Int get() = settings.hitWindows.minOfOrNull { it.first } ?: Int.MAX_VALUE
 
     override fun canStart(boss: Boss): Boolean =
-        TargetFinder.findNearest(boss, settings.range) != null
+        pickTarget(boss, settings.range) != null
 
     override fun start(boss: Boss) {
         tick = 0
         approachTick = 0
         hit.clear()
-        target = TargetFinder.findNearest(boss, settings.range)
+        target = pickTarget(boss, settings.range)
         createSweeps(boss)
 
         boss.entity.setAI(false)
@@ -157,7 +176,7 @@ class BoneStrikeSkill(
             val loc = boss.entity.location
             loc.world.playSound(loc, Sound.ITEM_TRIDENT_RIPTIDE_1, SoundCategory.HOSTILE, 1.5f, 0.6f)
         } else {
-            boss.playOnce(settings.animation)
+            boss.playOnce(settings.animation, settings.animationSpeed)
         }
     }
 
@@ -167,8 +186,8 @@ class BoneStrikeSkill(
             return false
         }
 
-        // 最初の判定が始まるまでは標的の方を向く
-        if (tick < firstHitTick) Facing.faceTarget(boss, target)
+        // 最初の判定が始まるまでは標的の方を向く（aim-lock-ticks があれば、その分早く向きを固める）
+        if (tick < firstHitTick - settings.aimLockTicks) Facing.faceTarget(boss, target)
         if (settings.lungeWindows.any { tick in it }) lunge(boss)
         if (settings.retreatWindows.any { tick in it }) retreat(boss)
 
@@ -256,7 +275,7 @@ class BoneStrikeSkill(
             val v = org.bukkit.util.Vector(e.location.x - at.x, 0.0, e.location.z - at.z)
             val d = v.length()
             val dy = e.location.y - at.y
-            if (d > r + e.width / 2 || dy < -1.5 || dy > 3.0) continue
+            if (d > r + e.width / 2 || dy < -1.5 || dy > settings.closeMaxHeight) continue
             if (d > 0.8 && v.multiply(1 / d).dot(forward) < cosLimit) continue
             hit += e.uniqueId
             e.noDamageTicks = 0
@@ -283,7 +302,7 @@ class BoneStrikeSkill(
         tick = 0
         boss.stopAnimation(settings.approachAnimation)
         Facing.faceTarget(boss, target)
-        boss.playOnce(settings.animation)
+        boss.playOnce(settings.animation, settings.animationSpeed)
     }
 
     private fun createSweeps(boss: Boss) {

@@ -7,7 +7,9 @@ import io.papermc.paper.event.player.PrePlayerAttackEntityEvent
 import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause
+import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Entity
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Projectile
 import org.bukkit.entity.TNTPrimed
 import org.bukkit.event.EventHandler
@@ -53,6 +55,20 @@ class BossListener(private val manager: BossManager) : Listener {
     fun onIntangibleDamage(e: EntityDamageEvent) {
         val boss = manager.get(e.entity.uniqueId) ?: return
         if (boss.isIntangible) e.isCancelled = true
+    }
+
+    /**
+     * 狙える相手が誰もいない間（全員が遠く・高い所にいる）は、どんな攻撃も効かない。
+     * ボスが手を出せない所から一方的に削れないように。/kill・奈落は通す。攻撃した人には効かないことを知らせる
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    fun onUnreachableDamage(e: EntityDamageEvent) {
+        val boss = manager.get(e.entity.uniqueId) ?: return
+        if (boss.hasTarget || boss.isDying || e.cause in UNSTOPPABLE) return
+        e.isCancelled = true
+        val player = (e as? EntityDamageByEntityEvent)?.let { attackerOf(it.damager) } as? Player ?: return
+        player.sendActionBar(manager.plugin.messages.component(Names.Message.BOSS_UNREACHABLE))
+        player.playSound(boss.entity.location, Sound.ITEM_SHIELD_BLOCK, SoundCategory.HOSTILE, 0.8f, 0.6f)
     }
 
     /** スプラッシュポーション耐性 */
@@ -244,11 +260,34 @@ class BossListener(private val manager: BossManager) : Listener {
         battle.addDamage(player, amount)
     }
 
-    /** ボスが与えるダメージに、ボスごとの倍率（damage-multiplier）を掛ける。ボス本体の素の殴りは無いので、技に効く */
+    /**
+     * ボスが与えるダメージに、ボスごとの倍率（damage-multiplier）を掛ける。ボス本体の素の殴りは無いので、技に効く。
+     * percent-damage のボスは、掛けた値を「相手の最大体力の %」として量に直す（防具などを外すのは [onBossPercentPierce]）
+     */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     fun onBossAttack(e: EntityDamageByEntityEvent) {
         val boss = manager.get(e.damager.uniqueId) ?: return
         e.damage *= boss.settings.damageMultiplier
+        if (boss.settings.percentDamage) {
+            val victim = e.entity as? LivingEntity ?: return
+            val maxHealth = victim.getAttribute(Attribute.MAX_HEALTH)?.value ?: 20.0
+            e.damage = maxHealth * e.damage / 100.0
+        }
+    }
+
+    /**
+     * percent-damage のボスの攻撃は、防具・エンチャント・耐性のポーションで減らない（体力の割合どおりに通る）。
+     * 基礎のダメージを書き換えると軽減が計算し直されるので、ほかの処理が済んだ最後（HIGHEST）に外す。
+     * 盾（BLOCKING）と衝撃吸収（ABSORPTION）はそのまま効く
+     */
+    @Suppress("DEPRECATION")
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onBossPercentPierce(e: EntityDamageByEntityEvent) {
+        val boss = manager.get(e.damager.uniqueId) ?: return
+        if (!boss.settings.percentDamage || e.entity !is LivingEntity) return
+        for (modifier in PIERCED_MODIFIERS) {
+            if (e.isApplicable(modifier)) e.setDamage(modifier, 0.0)
+        }
     }
 
     /**
@@ -299,6 +338,7 @@ class BossListener(private val manager: BossManager) : Listener {
         e.isCancelled = true
         player.world.playSound(player.location, Sound.ITEM_SHIELD_BLOCK, SoundCategory.PLAYERS, 1.0f, 0.9f + Math.random().toFloat() * 0.2f)
         addShieldBlocked(boss, player, blocked)
+        boss.onLateGuard(player)
     }
 
     /** ボスがプレイヤーにダメージを与えた後 */
@@ -406,6 +446,14 @@ class BossListener(private val manager: BossManager) : Listener {
 
         /** 外的要因の無効化・Boss.interceptDamage で止められない（/kill と奈落では必ず消せるように） */
         val UNSTOPPABLE = setOf(DamageCause.KILL, DamageCause.VOID)
+
+        /** percent-damage のボスの攻撃で外す軽減（防具・エンチャント・耐性） */
+        @Suppress("DEPRECATION")
+        val PIERCED_MODIFIERS = listOf(
+            EntityDamageEvent.DamageModifier.ARMOR,
+            EntityDamageEvent.DamageModifier.MAGIC,
+            EntityDamageEvent.DamageModifier.RESISTANCE,
+        )
 
         /** 継続ダメージ（最後に攻撃したプレイヤーの分とみなす。燃焼＝FIRE_TICK は火を付けた人を優先） */
         val DAMAGE_OVER_TIME = setOf(

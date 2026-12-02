@@ -103,7 +103,7 @@ progression:
   # false にすると、最初から全部のボスに挑める
   enabled: true
   # 挑む順番（ボスID）。ここに無いボスは最初から挑める
-  order: [tutorial_alpha, gunner, dragon, assassin, giant, veigar, knight]
+  order: [tutorial_alpha, gunner, dragon, assassin, giant, veigar, knight, alpha]
   # まだ解放していないボスの、メニューでの名前とアイコン（ボスの名前・見た目は伏せる）
   hidden-name: "<dark_gray><bold>？？？"
   hidden-icon: GRAY_DYE
@@ -178,6 +178,8 @@ messages:
   just-guard: "<aqua><bold>ジャストガード！</bold></aqua>"
   # 飛んでくる弾をジャストガードで弾き返したとき（アクションバー）
   just-guard-reflect: "<aqua><bold>弾き返した！</bold></aqua>"
+  # ボスが誰も狙えない（全員が遠く・高い所にいる）間に攻撃したとき（アクションバー。攻撃は効かない）
+  boss-unreachable: "<gray>攻撃が届かない…ボスに近づこう"
   battle-failed: "<red>全員が力尽きた…</red> <boss> <gray>は去っていった"
   battle-victory: "<gold><bold>討伐成功！</bold></gold> <boss> <yellow>を倒した"
   # 2人以上で討伐したときの与ダメージ（多い順。<rank> 順位 / <player> 名前 / <damage> ダメージ / <percent> 全体に対する割合）
